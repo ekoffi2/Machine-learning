@@ -1,0 +1,206 @@
+---
+title: " Predicting Student Dropout"
+  author:  Esther Koffi
+  date: "May 8, 2025"
+  output: html_document
+  ---
+  
+
+# Introduction
+
+### Background and Motivation
+
+Academic achievement is a key driver of individual success and societal development. Higher education institutions play a crucial role in preparing students not only academically but also for future personal and professional challenges. However, one persistent issue threatening both educational outcomes and economic stability is the high rate of student dropouts. Despite various efforts—such as academic advising, financial aid, peer mentoring, and policy reforms—dropout rates remain unacceptably high at many institutions. This suggests the presence of hidden or insufficiently understood factors contributing to the problem. Therefore, early identification of students at risk of dropping out is essential for timely and effective intervention. This project explores how data mining and machine learning techniques can be used to analyze the complex and multifaceted causes of student dropout. By shifting from intuition-based to evidence-based decision-making, educational institutions can better support student retention.
+
+### Problem Statement
+
+This study aims to pinpoint the key factors that influence dropout among higher education students and to develop predictive models capable of distinguishing between students likely to graduate and those at risk of dropping out. Specifically, we seek to discover which student characteristics are most strongly associated with dropout, which, if any, machine learning models can accurately classify students as dropouts or graduates, and which algorithms provide the most reliable and accurate predictions.
+
+### Dataset Description
+
+The dataset used in this research is titled Predict Students' Dropout and Academic Success, compiled by Realinho et al. (2021), and available through the UCI Machine Learning Repository. It includes records for 4,424 students from a Portuguese higher education institution, with 36 predictor variables and one outcome variable.Some of the predictor groups included are demographics, academic performance, family background, and family background. The target variable, "Target," originally includes three categories: Graduate, Dropout, and Enrolled. For this study, we focus only on the Graduate and Dropout classes, creating a binary classification problem.
+
+
+# Methodology
+
+### Data Processing
+
+```{r Data-Processing, include=FALSE}
+
+# Dataset
+# https://archive.ics.uci.edu/dataset/697/predict+students+dropout+and+academic+success
+
+library(tidyverse)     #for read_csv(), mutate()
+library(caret)
+library(dplyr)
+#install.packages("corrplot")
+library(corrplot)
+library(class)
+library(tree)
+library(e1071)
+#library(viridis) #color palette
+#library(ggplot2)
+
+clean_data = raw_data <- read.csv("data.csv", sep=";")
+
+# Remove "Enrolled" level from Target
+clean_data <- raw_data |>
+  filter(Target != "Enrolled")
+droplevels(clean_data)
+
+# Specify the columns to convert to factors
+cols <- c("Marital.status", "Application.mode", "Application.order", "Course", "Daytime.evening.attendance.", "Previous.qualification", "Nacionality", "Mother.s.qualification", "Father.s.qualification", "Mother.s.occupation", "Father.s.occupation", "Displaced", "Educational.special.needs", "Debtor", "Tuition.fees.up.to.date", "Gender", "Scholarship.holder", "International", "Target")
+
+# Convert columns to correct data type
+clean_data[cols] <- lapply(clean_data[cols], factor)
+
+# Remove columns 10 & 12
+clean_data = clean_data[, -c(10,12)]
+
+# Split data for training & testing
+set.seed(1)
+train_indices <- sample(1:nrow(clean_data), 0.8 * nrow(clean_data))
+
+train <- clean_data[train_indices,]
+test <- clean_data[-train_indices,]
+
+train_X <- train[, names(train) != "Target"]
+train_Y <- train$Target
+test_X <- test[, names(test) != "Target"]
+test_Y <- test$Target
+
+train_X.numeric <- data.frame(lapply(train_X, as.numeric))
+test_X.numeric <- data.frame(lapply(test_X, as.numeric))
+
+```
+
+
+The methodology for this project began with a thorough data pre-processing phase. We first checked the dataset for missing values and confirmed that none were present. Since our research question focuses on predicting whether a student drops out or graduates, we filtered out any students whose status was "Enrolled," leaving us with a binary classification problem. All categorical variables, such as marital status, application mode, and nationality, were converted to factors, while numerical variables were retained in their original format. Two columns, identified as redundant or irrelevant, were removed from the analysis. The cleaned dataset was then randomly split into training and testing subsets, with 80% of the data used for training and the remaining 20% reserved for evaluating model performance. This split ensured that the results would be robust and not overfitted to the training data.
+
+### Techniques & Comparison
+
+For the analysis, we implemented several supervised learning techniques to compare their effectiveness in predicting student outcomes. The methods chosen were K-Nearest Neighbors (KNN), decision trees, Naive Bayes, and support vector machines (SVM) with both linear and radial kernels. KNN was selected as a simple, non-parametric baseline, requiring all features to be numeric and sensitive to feature scaling. Decision trees were used for their interpretability and ability to highlight important predictors. Naive Bayes was included due to its efficiency and suitability for high-dimensional categorical data, relying on the assumption of feature independence. SVMs were chosen for their flexibility in capturing both linear and non-linear relationships, with parameter tuning performed for both kernel types to optimize performance. All models were trained and evaluated using the same training and test splits, and their predictions were compared using accuracy, confusion matrices, and other relevant statistics. The entire analysis was scripted in R to ensure reproducibility, with code provided but hidden in the final report for clarity.
+
+
+# Results
+
+To inform the modeling process, we first explored the relationships between variables using a correlation heatmap (Figure 1). This visualization highlights the strength and direction of linear associations among the features, revealing clusters of highly correlated academic performance indicators and socioeconomic variables. Such insights guided feature selection and preprocessing steps.
+
+
+```{r EDA, echo=FALSE}
+
+num_data <- select_if(clean_data, is.numeric)
+corrplot(cor(num_data), method = "color", tl.cex = 0.6)
+
+```
+
+
+```{r KNN, include=FALSE}
+
+set.seed(1)
+
+fit_knn <- knn(train_X.numeric, test_X.numeric, train_Y, k=7)
+confusionMatrix(fit_knn, test_Y)
+
+```
+
+The K-Nearest Neighbors (KNN) model achieved an overall accuracy of 83.2% (95% CI: 80.27%–85.84%), correctly classifying 604 out of 726 students. While it demonstrated strong specificity (94.12% for graduates), its sensitivity for detecting dropouts was lower (66.20%), misclassifying 96 students who dropped out as graduates. The model’s precision for predicting dropouts was 87.85%, and its balanced accuracy reached 80.16%, reflecting a tradeoff between identifying at-risk students and minimizing false alarms.
+
+
+```{r Tree, include=FALSE}
+
+tree = tree(Target ~ ., data=train)
+#plot(tree)
+#text(tree, cex=0.75)
+
+pred_tree <- predict(tree, test, type = "class")
+confusionMatrix(pred_tree, test$Target)
+
+```
+
+The decision tree outperformed KNN with an accuracy of 89.94% (95% CI: 87.52%–92.04%). It correctly identified 234 out of 284 dropouts (sensitivity: 82.39%) and 419 out of 442 graduates (specificity: 94.80%). With a Cohen’s kappa of 0.785 (indicating substantial agreement) and a balanced accuracy of 88.60%, this model provided reliable predictions while maintaining interpretability through its visual decision rules. The structure of the fitted decision tree is shown in Figure 2, illustrating how key variables such as approved curricular units and tuition payment status influence the classification outcome.
+
+```{r Tree-Plot, echo=FALSE}
+
+plot(tree)
+text(tree, cex=0.75)
+
+```
+
+
+```{r Naive-Bayes, include=FALSE}
+
+nb.fit <- naiveBayes(Target ~ ., data = train)
+nb.preds <- predict(nb.fit, test_X)
+confusionMatrix(nb.preds, test_Y)
+
+```
+
+The Naive Bayes classifier achieved an accuracy of 85.12% (95% CI: 82.32%–87.63%), correctly predicting outcomes for 618 students. It identified 209 dropouts (sensitivity: 73.59%) and 409 graduates (specificity: 92.53%), with a balanced accuracy of 83.06%. While its precision for dropouts was 86.36%, the model misclassified 75 at-risk students, highlighting limitations in capturing complex interactions between predictors.
+
+
+```{r SVM-Linear, warning=FALSE, include=FALSE}
+
+# linear untuned
+linear <- svm(Target ~ ., data = train, kernel = "linear")
+summary(linear)
+svmpred <- predict(linear, test)
+confusionMatrix(svmpred, test$Target) 
+
+# Untuned is best fit, ignore running tune() to save time
+# linear tuned
+#linear.tune <- tune(svm, Target ~ ., data = train, kernel = "linear", 
+#              ranges = list(cost = c(0.001, 0.01, 0.1, 1, 3, 5)))
+#bestlinear <- linear.tune$best.model
+#linearpred <- predict(bestlinear, test)
+#confusionMatrix(linearpred, test$Target) 
+
+```
+
+The linear SVM achieved the highest accuracy of 91.87% (95% CI: 89.64%–93.76%), with exceptional specificity (96.83%) and sensitivity (84.15%). It correctly classified 239 dropouts and 428 graduates, yielding a precision of 94.47% for dropout predictions.
+
+
+
+```{r SVM-Radial, warning=FALSE, include=FALSE}
+
+radial <- svm(Target ~ ., data = train, kernel = "radial")
+summary(radial)
+radialpred <- predict(radial, test)
+confusionMatrix(radialpred, test$Target)
+
+# Untuned is best fit, ignore running tune() to save time
+# radial initial tuning
+#radial.tune <- tune(svm, Target ~ ., data = train, kernel = "radial", 
+#                  ranges = list(cost = c(0.01, 0.1, 1, 3, 5), gamma = c(0.25, 0.5, 1, 3, 5)))
+#bestrad <- radial.tune$best.model
+#radpred <- predict(bestrad, test) #best param cost = 5, gamma = .25 need to change values and try again soon
+#confusionMatrix(radpred, test$Target)
+
+```
+
+The radial SVM performed slightly worse but still robustly, with an accuracy of 90.91% (95% CI: 88.58%–92.90%). It identified 232 dropouts (sensitivity: 81.69%) and 428 graduates (specificity: 96.83%), achieving a precision of 94.31% for dropouts.
+
+
+
+# Discussion
+
+### Concluding Remarks
+
+All of the data analyses techniques chosen for the project performed relatively well. The linear SVM performed the best in terms of accuracy, while K-Nearest Neighbors performed the worst. While there were various trade-offs between the methods, we were especially interested in seeing what predictors may play an increased role in the outcome. The decision tree was the only technique that gave us that insight; tuition payment status and approved curricular units were some of the most important.
+
+### Limitations
+
+Working with a data set that had so many predictors as well as three different classes in the response variable proved difficult. Our initial coding troubles led us to remove observations with the “enrolled” response as they were a much smaller subset of the data. This allowed us to better run the data analyses desired, but at the potential cost of creating a false dichotomy. There were also less ways to visualize the data with the techniques used. Information like college dropout predictors could be beneficial to a wide range of demographics that might not be as apt at interpreting confusion matrices, misclassification rates, etc. 
+
+### Redoing the Project
+
+There are several things we would have done differently if we were redoing the project. Our initial data selection caused a significant number of issues both in analyses as well as in interpretability. We felt very passionate about the importance of researching what makes some students drop out and others graduate; however, the combination of working with data collected in countries with different standards than our own as well as a plethora of predictors muddled our results. Choosing a simpler or at least more familiar data set would have helped us greatly. We also would have attempted to try reducing the dimensions of the dataset either manually or with something like principal component analysis. Ideally, we could have also added more code related to decision trees. Trying to use random forest or any of the other techniques would improve the results, or at the very least reduce variance.  
+
+
+### Future Research
+
+One of the best ways this research could be expanded on would be to find data that follows a group of students over time so that the response variable would be a result of the entire college experience as opposed to a single year. It would also be beneficial to use data from somewhere more local whether it be the state of Oklahoma or at least the United States. If we wanted to raise awareness about predictors that seemed important to predicting drop out, we could also see if it was possible to compare what students thought were the most important predictors versus what was found in our initial research.
+
+
+
+
